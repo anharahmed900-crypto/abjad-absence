@@ -1,5 +1,5 @@
 const CACHE = "abjad-absence-v1";
-const FILES = ["index.html", "manifest.json", "logo.png"];
+const FILES = ["index.html", "manifest.json", "Logo.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
