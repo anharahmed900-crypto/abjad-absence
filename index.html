@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مدارس ابجد الاهلية - نظام الغياب</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17365d">
+<style>
+*{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+body{margin:0;background:#f3f6fb;color:#17365d}
+header{background:#17365d;color:white;text-align:center;padding:18px 10px}
+header img{width:90px;height:90px;object-fit:contain;background:white;border-radius:50%;padding:5px}
+header h1{margin:8px 0 3px;font-size:22px}
+header p{margin:0;font-size:14px}
+main{max-width:800px;margin:auto;padding:14px}
+.card{background:white;border-radius:14px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #0002}
+h2{margin-top:0;font-size:18px}
+input,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #cbd5e1;border-radius:10px;font-size:16px}
+button{background:#17365d;color:white;border:0;font-weight:bold}
+button.green{background:#16a34a}
+button.red{background:#dc2626}
+button.gray{background:#64748b}
+.student{display:flex;align-items:center;gap:8px;border-bottom:1px solid #e5e7eb;padding:10px 0}
+.student div{flex:1}
+.student small{display:block;color:#64748b;margin-top:3px}
+.student button{width:auto;padding:9px 12px;margin:0}
+.absent{background:#fee2e2;border-radius:10px;padding-right:8px;padding-left:8px}
+.empty{text-align:center;color:#64748b;padding:15px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+#report{white-space:pre-line;line-height:1.9;background:#f8fafc;padding:12px;border-radius:10px}
+</style>
+</head>
+<body>
+
+<header>
+<img src="logo.png" alt="شعار المدرسة">
+<h1>مدارس ابجد الاهلية</h1>
+<p>نظام تسجيل الغياب</p>
+</header>
+
+<main>
+
+<section class="card">
+<h2>أرقام الإرسال</h2>
+<input id="principalPhone" type="tel" placeholder="رقم واتساب المديرة مع مفتاح الدولة">
+<input id="specialistPhone" type="tel" placeholder="رقم واتساب الاخصائية مع مفتاح الدولة">
+<button onclick="saveSettings()">حفظ الأرقام</button>
+</section>
+
+<section class="card">
+<h2>إضافة طالب</h2>
+<input id="studentName" placeholder="اسم الطالب">
+<input id="studentClass" placeholder="الصف والشعبة، مثال: سادس أ">
+<input id="parentPhone" type="tel" placeholder="رقم واتساب ولي الأمر مع مفتاح الدولة">
+<button class="green" onclick="addStudent()">إضافة الطالب</button>
+</section>
+
+<section class="card">
+<h2>تسجيل غياب اليوم</h2>
+<input id="date" type="date">
+<select id="classFilter" onchange="renderStudents()">
+<option value="">كل الصفوف</option>
+</select>
+<div id="students"></div>
+<button onclick="saveAttendance()">حفظ غياب اليوم</button>
+</section>
+
+<section class="card">
+<h2>تقرير الغياب</h2>
+<div id="report">اختر التاريخ ثم اضغط عرض التقرير</div>
+<button onclick="showReport()">عرض التقرير</button>
+<div class="row">
+<button class="green" onclick="sendReport('principal')">إرسال للمديرة</button>
+<button class="green" onclick="sendReport('specialist')">إرسال للاخصائية</button>
+</div>
+</section>
+
+</main>
+
+<script>
+let students = JSON.parse(localStorage.getItem("abjadStudents") || "[]");
+let attendance = JSON.parse(localStorage.getItem("abjadAttendance") || "{}");
+let settings = JSON.parse(localStorage.getItem("abjadSettings") || "{}");
+let selectedAbsent = new Set();
+
+const dateInput = document.getElementById("date");
+dateInput.value = new Date().toISOString().slice(0,10);
+document.getElementById("principalPhone").value = settings.principal || "";
+document.getElementById("specialistPhone").value = settings.specialist || "";
+
+function saveSettings(){
+  settings.principal = document.getElementById("principalPhone").value.trim();
+  settings.specialist = document.getElementById("specialistPhone").value.trim();
+  localStorage.setItem("abjadSettings", JSON.stringify(settings));
+  alert("تم حفظ الأرقام");
+}
+
+function addStudent(){
+  const name = document.getElementById("studentName").value.trim();
+  const cls = document.getElementById("studentClass").value.trim();
+  const phone = document.getElementById("parentPhone").value.trim();
+  if(!name || !cls){ alert("اكتب اسم الطالب والصف"); return; }
+  students.push({id:Date.now(), name, cls, phone});
+  localStorage.setItem("abjadStudents", JSON.stringify(students));
+  document.getElementById("studentName").value = "";
+  document.getElementById("parentPhone").value = "";
+  renderClasses();
+  renderStudents();
+}
+
+function renderClasses(){
+  const select = document.getElementById("classFilter");
+  const current = select.value;
+  const classes = [...new Set(students.map(s => s.cls))];
+  select.innerHTML = '<option value="">كل الصفوف</option>' +
+    classes.map(c => `<option value="${c}">${c}</option>`).join("");
+  select.value = current;
+}
+
+function loadDay(){
+  selectedAbsent = new Set(attendance[dateInput.value] || []);
+  renderStudents();
+}
+
+function renderStudents(){
+  const filter = document.getElementById("classFilter").value;
+  const box = document.getElementById("students");
+  const list = students.filter(s => !filter || s.cls === filter);
+  if(!list.length){
+    box.innerHTML = '<div class="empty">لا يوجد طلاب بعد</div>';
+    return;
+  }
+  box.innerHTML = list.map(s => `
+    <div class="student ${selectedAbsent.has(s.id) ? "absent" : ""}">
+      <div><b>${s.name}</b><small>${s.cls}</small></div>
+      <button class="${selectedAbsent.has(s.id) ? "gray" : "red"}" onclick="toggleAbsent(${s.id})">
+        ${selectedAbsent.has(s.id) ? "إلغاء" : "غائب"}
+      </button>
+      <button class="green" onclick="sendParent(${s.id})">واتساب</button>
+      <button class="gray" onclick="deleteStudent(${s.id})">حذف</button>
+    </div>
+  `).join("");
+}
+
+function toggleAbsent(id){
+  selectedAbsent.has(id) ? selectedAbsent.delete(id) : selectedAbsent.add(id);
+  renderStudents();
+}
+
+function deleteStudent(id){
+  if(!confirm("حذف هذا الطالب؟")) return;
+  students = students.filter(s => s.id !== id);
+  localStorage.setItem("abjadStudents", JSON.stringify(students));
+  renderClasses();
+  renderStudents();
+}
+
+function saveAttendance(){
+  attendance[dateInput.value] = [...selectedAbsent];
+  localStorage.setItem("abjadAttendance", JSON.stringify(attendance));
+  alert("تم حفظ غياب اليوم");
+  showReport();
+}
+
+function reportText(){
+  const ids = attendance[dateInput.value] || [...selectedAbsent];
+  const absent = students.filter(s => ids.includes(s.id));
+  if(!absent.length) return "مدارس ابجد الاهلية\nتاريخ: " + dateInput.value + "\nلا يوجد غياب اليوم";
+  return "مدارس ابجد الاهلية\nتقرير الغياب\nتاريخ: " + dateInput.value +
+    "\nعدد الغائبين: " + absent.length + "\n\n" +
+    absent.map((s,i) => (i+1) + ". " + s.name + " - " + s.cls).join("\n");
+}
+
+function showReport(){
+  document.getElementById("report").textContent = reportText();
+}
+
+function cleanPhone(phone){
+  return phone.replace(/[^0-9]/g,"");
+}
+
+function sendReport(type){
+  const phone = type === "principal" ? settings.principal : settings.specialist;
+  if(!phone){ alert("احفظ رقم الواتساب أولاً"); return; }
+  window.open("https://wa.me/" + cleanPhone(phone) + "?text=" + encodeURIComponent(reportText()), "_blank");
+}
+
+function sendParent(id){
+  const s = students.find(x => x.id === id);
+  if(!s.phone){ alert("لا يوجد رقم لولي الأمر"); return; }
+  const msg = "السلام عليكم\nنفيدكم بغياب الطالب " + s.name +
+    " من صف " + s.cls + " بتاريخ " + dateInput.value +
+    "\nمدارس ابجد الاهلية";
+  window.open("https://wa.me/" + cleanPhone(s.phone) + "?text=" + encodeURIComponent(msg), "_blank");
+}
+
+dateInput.addEventListener("change", loadDay);
+renderClasses();
+loadDay();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+}
+</script>
+</body>
+</html>
